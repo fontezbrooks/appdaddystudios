@@ -15,6 +15,28 @@ function activeSlide(page: Page) {
   return carousel(page).locator("[data-active='true']");
 }
 
+/** Mouse moves per drag, each shown to the page in its own frame. */
+const DRAG_STEPS = 10;
+
+/**
+ * Drags horizontally from a point, letting the page render a frame after each
+ * move. Framer Motion reads the pointer once per animation frame, so a drag
+ * that starts and ends between two frames is never seen. A hand is always
+ * slower than that; back-to-back synthetic events are not (WebKit on CI
+ * finished a whole drag in 20ms during a 186ms gap between frames).
+ */
+async function dragBy(page: Page, from: { x: number; y: number }, distance: number) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  for (let step = 1; step <= DRAG_STEPS; step += 1) {
+    await page.mouse.move(from.x + (distance * step) / DRAG_STEPS, from.y);
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    );
+  }
+  await page.mouse.up();
+}
+
 test.describe("app showcase", () => {
   test("renders a carousel with one slide per app", async ({ page }) => {
     await page.goto("/");
@@ -55,18 +77,10 @@ test.describe("app showcase", () => {
     await carousel(page).scrollIntoViewIfNeeded();
     const box = await activeSlide(page).getByRole("img").boundingBox();
     if (!box) throw new Error("active slide image has no bounding box");
-    const cx = box.x + box.width / 2;
-    const cy = box.y + box.height / 2;
-    await page.mouse.move(cx, cy);
-    await page.mouse.down();
-    await page.mouse.move(cx - 150, cy, { steps: 10 });
-    await page.mouse.up();
+    const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await dragBy(page, centre, -150);
     await expect(activeSlide(page)).toHaveAttribute("aria-label", "2 of 4");
-
-    await page.mouse.move(cx, cy);
-    await page.mouse.down();
-    await page.mouse.move(cx + 150, cy, { steps: 10 });
-    await page.mouse.up();
+    await dragBy(page, centre, 150);
     await expect(activeSlide(page)).toHaveAttribute("aria-label", "1 of 4");
   });
 
