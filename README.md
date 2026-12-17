@@ -40,7 +40,7 @@ Vercel deploys each push to `main` and makes a preview for each pull request. On
 ## Limits
 
 - **One page.** `/styleguide`, a page of type samples, is public too but not linked.
-- **The contact form has no automated test.** The server route only checks that name, business name and email are filled in. There is no rate limit or spam check.
+- **The contact form has no automated test.** The server route only checks that name, business name and email are filled in.
 - **On a phone the headline fills the first screen**, one word a line. It has one size for every screen.
 - **The apps in the carousel do not link anywhere.** `lib/apps.ts` has room for a link, but the carousel does not use it.
 - **No `robots.txt`, sitemap or share picture.**
