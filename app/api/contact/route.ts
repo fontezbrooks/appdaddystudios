@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
 import { clientAddress } from "@/lib/client-address";
 import { HIDDEN_FIELD, isHiddenFieldFilled } from "@/lib/contact-form";
+import { contactSubject } from "@/lib/contact-subject";
 import { CONTACT_SEND_LIMIT, CONTACT_WINDOW_MS, createRateLimiter } from "@/lib/rate-limit";
 
 // In memory: per server instance, and forgotten on a cold start.
@@ -12,6 +13,10 @@ function tooManyRequests(retryAfterMs: number) {
     { error: "You've sent several messages in a short time. Please try again in a few minutes." },
     { status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) } },
   );
+}
+
+function sendFailed() {
+  return NextResponse.json({ error: "Failed to send email." }, { status: 500 });
 }
 
 export async function POST(req: NextRequest) {
@@ -37,11 +42,12 @@ export async function POST(req: NextRequest) {
 
     const resend = new Resend(process.env.RESEND_API_KEY);
 
-    await resend.emails.send({
+    // resend does not throw when it refuses a mail: it answers { data: null, error }.
+    const { error } = await resend.emails.send({
       from: "App Daddy Studios <noreply@appdaddystudios.com>",
       to: "hi@appdaddystudios.com",
       replyTo: email,
-      subject: `New inquiry from ${name} — ${businessName}`,
+      subject: contactSubject(String(name), String(businessName)),
       text: `
 New contact form submission from appdaddystudios.com
 
@@ -55,9 +61,15 @@ ${message || "No message provided."}
       `.trim(),
     });
 
+    // Only the kind of error: Resend's message can repeat what the visitor typed.
+    if (error) {
+      console.error(`Contact form: Resend refused the mail (${error.name}, status ${error.statusCode}).`);
+      return sendFailed();
+    }
+
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error("Contact form error:", err);
-    return NextResponse.json({ error: "Failed to send email." }, { status: 500 });
+    return sendFailed();
   }
 }
