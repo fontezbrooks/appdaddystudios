@@ -40,7 +40,7 @@ Vercel deploys each push to `main` and makes a preview for each pull request. On
 ## Limits
 
 - **One page.** `/styleguide`, a page of type samples, is public too but not linked.
-- **The contact form has no automated test.** The server route only checks that name, business name and email are filled in.
+- **The contact form does not check that an email address exists.** The server route only checks that name, business name and email are filled in, and that the email is one line of the form `name@domain.tld`.
 - **On a phone the headline fills the first screen**, one word a line. It has one size for every screen.
 - **The apps in the carousel do not link anywhere.** `lib/apps.ts` has room for a link, but the carousel does not use it.
 - **No `robots.txt`, sitemap or share picture.**
@@ -101,7 +101,7 @@ tests stable across cosmetic redesigns where behavior is unchanged.
 | `bun run typecheck` | `tsc --noEmit` |
 | `bun run lint` | ESLint |
 
-On 17 December 2026 all 140 unit tests in 11 files passed. The 21 E2E tests run in both browsers: 41 of the 42 runs passed, and touch swipe is skipped in WebKit because it needs Chromium. `test:e2e` builds the site and starts it on `localhost:3000`, or outside CI uses a server already running there. It never opens the live site and never sends the form.
+On 17 December 2026 all 275 unit tests in 12 files passed. The 24 E2E tests run in both browsers: 47 of the 48 runs passed, and touch swipe is skipped in WebKit because it needs Chromium. `test:e2e` builds the site and starts it on `localhost:3000`, or outside CI uses a server already running there. It never opens the live site and never sends the form.
 
 **Layout**
 
