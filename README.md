@@ -101,7 +101,7 @@ tests stable across cosmetic redesigns where behavior is unchanged.
 | `bun run typecheck` | `tsc --noEmit` |
 | `bun run lint` | ESLint |
 
-On 17 December 2026 all 43 unit tests in 6 files passed. The 16 E2E tests run in both browsers: 31 of the 32 runs passed, and touch swipe is skipped in WebKit because it needs Chromium. `test:e2e` builds the site and starts it on `localhost:3000`, or outside CI uses a server already running there. It never opens the live site and never sends the form.
+On 17 December 2026 all 87 unit tests in 10 files passed. The 20 E2E tests run in both browsers: 39 of the 40 runs passed, and touch swipe is skipped in WebKit because it needs Chromium. `test:e2e` builds the site and starts it on `localhost:3000`, or outside CI uses a server already running there. It never opens the live site and never sends the form.
 
 **Layout**
 
