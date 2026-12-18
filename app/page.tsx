@@ -4,8 +4,14 @@ import Image from "next/image";
 import { useState } from "react";
 import { AppShowcase } from "@/components/showcase/AppShowcase";
 import { royalShadow } from "@/lib/tokens";
+import { HIDDEN_FIELD } from "@/lib/contact-form";
 
 type FormState = "idle" | "sending" | "success" | "error";
+
+const HTTP_TOO_MANY_REQUESTS = 429;
+const GENERIC_ERROR = "Something went wrong. Try emailing us directly at hi@appdaddystudios.com";
+const LIMIT_ERROR =
+  "You've sent several messages in a short time. Please try again in a few minutes, or email us at hi@appdaddystudios.com";
 
 export default function Home() {
   const [formState, setFormState] = useState<FormState>("idle");
@@ -23,6 +29,7 @@ export default function Home() {
       phone: (form.elements.namedItem("phone") as HTMLInputElement).value,
       email: (form.elements.namedItem("email") as HTMLInputElement).value,
       message: (form.elements.namedItem("message") as HTMLTextAreaElement).value,
+      [HIDDEN_FIELD]: (form.elements.namedItem(HIDDEN_FIELD) as HTMLInputElement).value,
     };
 
     try {
@@ -32,11 +39,16 @@ export default function Home() {
         body: JSON.stringify(data),
       });
 
+      if (res.status === HTTP_TOO_MANY_REQUESTS) {
+        setFormState("error");
+        setErrorMessage(LIMIT_ERROR);
+        return;
+      }
       if (!res.ok) throw new Error("Something went wrong.");
       setFormState("success");
     } catch {
       setFormState("error");
-      setErrorMessage("Something went wrong. Try emailing us directly at hi@appdaddystudios.com");
+      setErrorMessage(GENERIC_ERROR);
     }
   }
 
@@ -166,6 +178,23 @@ export default function Home() {
                 rows={4}
                 placeholder="Tell us a little about your business and what you're looking to build."
                 className="rounded-lg bg-brown-500 border border-brown-300/20 px-4 py-3 font-sans text-base text-white placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-pumpkin transition resize-none"
+              />
+            </div>
+
+            {/* Only scripts fill this in. Not shown, not tabbable, not read out,
+                and named so autofill and password managers leave it alone. */}
+            <div aria-hidden="true" className="hidden">
+              <label htmlFor={HIDDEN_FIELD}>Leave this field empty</label>
+              <input
+                id={HIDDEN_FIELD}
+                name={HIDDEN_FIELD}
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                defaultValue=""
+                data-1p-ignore=""
+                data-lpignore="true"
+                data-bwignore=""
               />
             </div>
 

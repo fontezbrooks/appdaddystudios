@@ -1,9 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
+import { clientAddress } from "@/lib/client-address";
+import { HIDDEN_FIELD, isHiddenFieldFilled } from "@/lib/contact-form";
+import { CONTACT_SEND_LIMIT, CONTACT_WINDOW_MS, createRateLimiter } from "@/lib/rate-limit";
+
+// In memory: per server instance, and forgotten on a cold start.
+const contactLimiter = createRateLimiter({ limit: CONTACT_SEND_LIMIT, windowMs: CONTACT_WINDOW_MS });
+
+function tooManyRequests(retryAfterMs: number) {
+  return NextResponse.json(
+    { error: "You've sent several messages in a short time. Please try again in a few minutes." },
+    { status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) } },
+  );
+}
 
 export async function POST(req: NextRequest) {
+  const limit = contactLimiter.check(clientAddress(req.headers));
+  if (!limit.allowed) {
+    console.warn("Contact form: send limit reached, mail not sent.");
+    return tooManyRequests(limit.retryAfterMs);
+  }
+
   try {
-    const { name, businessName, phone, email, message } = await req.json();
+    const body = await req.json();
+    const { name, businessName, phone, email, message } = body;
+
+    // Answer like a real success, so a script learns nothing.
+    if (isHiddenFieldFilled(body[HIDDEN_FIELD])) {
+      console.warn("Contact form: hidden field filled, mail not sent.");
+      return NextResponse.json({ success: true });
+    }
 
     if (!name || !businessName || !email) {
       return NextResponse.json({ error: "Missing required fields." }, { status: 400 });

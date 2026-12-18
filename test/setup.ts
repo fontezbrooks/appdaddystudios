@@ -17,7 +17,8 @@ afterEach(() => {
 
 // jsdom has no matchMedia; framer-motion's useReducedMotion reads it.
 // Default: reduced motion NOT preferred. Tests override via mockMatchMedia().
-if (!window.matchMedia) {
+// Server tests run in the node environment, which has no window.
+if (typeof window !== "undefined" && !window.matchMedia) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches: false,
     media: query,
