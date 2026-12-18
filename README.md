@@ -115,11 +115,10 @@ First run needs browsers: `bunx playwright install chromium webkit`.
 ### Continuous integration
 
 `.github/workflows/ci.yml` runs on every PR to `main` (and pushes to `main`):
-`lint`, `typecheck`, `unit`, `build`, and `e2e` jobs on `bun`. These are
-intended to be **required status checks** — enable branch protection on `main`
-once the pipeline has one green baseline run so a PR cannot merge with a
-failing check. A flaky test is treated as a bug (no retries-into-green).
-On 17 December 2026 `main` has no branch protection yet.
+`lint`, `typecheck`, `unit`, `build`, and `e2e` jobs on `bun`. Since
+17 December 2026 these five jobs are **required status checks** on `main`, so a
+PR cannot be merged while one of them fails or is still running. A flaky test
+is treated as a bug (no retries-into-green).
 
 ## Docs
 
