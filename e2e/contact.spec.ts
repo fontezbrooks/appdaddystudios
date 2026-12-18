@@ -95,4 +95,35 @@ test.describe("contact form", () => {
     ).toBeVisible();
     await expect(page.getByText("We'll be in touch.")).toHaveCount(0);
   });
+
+  const REFUSED = [
+    { reason: "a wrong address", error: "Check your email address.", shown: /check your email address/i },
+    { reason: "a missing field", error: "Missing required fields.", shown: /required field is empty/i },
+  ];
+
+  for (const { reason, error, shown } of REFUSED) {
+    test(`a form refused for ${reason} tells the visitor so and keeps what they typed`, async ({ page }) => {
+      await answerContact(page, 400, { error });
+      await page.goto("/");
+
+      await fillVisibleFields(page);
+      await page.getByRole("button", { name: /let's talk/i }).click();
+
+      await expect(page.getByText(shown)).toBeVisible();
+      await expect(page.getByText(/something went wrong/i)).toHaveCount(0);
+      await expect(page.getByText("We'll be in touch.")).toHaveCount(0);
+      await expect(page.getByLabel("Email")).toHaveValue("jane@smithroofing.example");
+    });
+  }
+
+  test("a refusal the page does not know shows the general text, never the server's", async ({ page }) => {
+    await answerContact(page, 400, { error: "Text from somewhere else." });
+    await page.goto("/");
+
+    await fillVisibleFields(page);
+    await page.getByRole("button", { name: /let's talk/i }).click();
+
+    await expect(page.getByText(/something went wrong/i)).toBeVisible();
+    await expect(page.getByText("Text from somewhere else.")).toHaveCount(0);
+  });
 });

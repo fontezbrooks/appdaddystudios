@@ -4,14 +4,23 @@ import Image from "next/image";
 import { useState } from "react";
 import { AppShowcase } from "@/components/showcase/AppShowcase";
 import { royalShadow } from "@/lib/tokens";
-import { HIDDEN_FIELD } from "@/lib/contact-form";
+import { EMAIL_ADDRESS_ERROR, HIDDEN_FIELD, MISSING_FIELDS_ERROR } from "@/lib/contact-form";
 
 type FormState = "idle" | "sending" | "success" | "error";
 
+const HTTP_BAD_REQUEST = 400;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const GENERIC_ERROR = "Something went wrong. Try emailing us directly at hi@appdaddystudios.com";
 const LIMIT_ERROR =
   "You've sent several messages in a short time. Please try again in a few minutes, or email us at hi@appdaddystudios.com";
+/** The page's own words for each refusal it knows; the server's text is never shown. */
+const REFUSAL_TEXTS: ReadonlyMap<unknown, string> = new Map([
+  [MISSING_FIELDS_ERROR, "A required field is empty. Please fill in your name, business name and email."],
+  [
+    EMAIL_ADDRESS_ERROR,
+    "Please check your email address and try again, or email us at hi@appdaddystudios.com",
+  ],
+]);
 
 export default function Home() {
   const [formState, setFormState] = useState<FormState>("idle");
@@ -42,6 +51,12 @@ export default function Home() {
       if (res.status === HTTP_TOO_MANY_REQUESTS) {
         setFormState("error");
         setErrorMessage(LIMIT_ERROR);
+        return;
+      }
+      if (res.status === HTTP_BAD_REQUEST) {
+        const { error } = await res.json();
+        setFormState("error");
+        setErrorMessage(REFUSAL_TEXTS.get(error) ?? GENERIC_ERROR);
         return;
       }
       if (!res.ok) throw new Error("Something went wrong.");

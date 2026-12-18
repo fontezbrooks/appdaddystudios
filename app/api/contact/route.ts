@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
 import { clientAddress } from "@/lib/client-address";
-import { HIDDEN_FIELD, isHiddenFieldFilled } from "@/lib/contact-form";
+import { cleanEmailAddress } from "@/lib/contact-email";
+import {
+  EMAIL_ADDRESS_ERROR,
+  HIDDEN_FIELD,
+  MISSING_FIELDS_ERROR,
+  isBlank,
+  isHiddenFieldFilled,
+} from "@/lib/contact-form";
 import { contactSubject } from "@/lib/contact-subject";
 import { CONTACT_SEND_LIMIT, CONTACT_WINDOW_MS, createRateLimiter } from "@/lib/rate-limit";
 
@@ -13,6 +20,10 @@ function tooManyRequests(retryAfterMs: number) {
     { error: "You've sent several messages in a short time. Please try again in a few minutes." },
     { status: 429, headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) } },
   );
+}
+
+function badRequest(error: string) {
+  return NextResponse.json({ error }, { status: 400 });
 }
 
 function sendFailed() {
@@ -36,9 +47,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true });
     }
 
-    if (!name || !businessName || !email) {
-      return NextResponse.json({ error: "Missing required fields." }, { status: 400 });
+    if (isBlank(name) || isBlank(businessName) || isBlank(email)) {
+      return badRequest(MISSING_FIELDS_ERROR);
     }
+
+    const replyTo = cleanEmailAddress(email);
+    if (!replyTo) return badRequest(EMAIL_ADDRESS_ERROR);
 
     const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -46,7 +60,7 @@ export async function POST(req: NextRequest) {
     const { error } = await resend.emails.send({
       from: "App Daddy Studios <noreply@appdaddystudios.com>",
       to: "hi@appdaddystudios.com",
-      replyTo: email,
+      replyTo,
       subject: contactSubject(String(name), String(businessName)),
       text: `
 New contact form submission from appdaddystudios.com
