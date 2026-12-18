@@ -196,3 +196,151 @@ describe("POST /api/contact: limit on sends", () => {
     expect(withAddress.status).toBe(200);
   });
 });
+
+/** What resend 6.x hands back, without throwing, when it refuses a mail. */
+const REFUSAL = {
+  data: null,
+  error: {
+    name: "validation_error",
+    statusCode: 422,
+    message: `Invalid \`reply_to\` field: ${VALID_FORM.email}`,
+  },
+  headers: null,
+};
+const SEND_FAILED = { error: "Failed to send email." };
+
+function loggedText(spy: unknown): string {
+  return JSON.stringify(vi.mocked(spy as (...args: unknown[]) => void).mock.calls);
+}
+
+function sentSubject(): string {
+  return sendMock.mock.calls[0][0].subject;
+}
+
+describe("POST /api/contact: Resend refuses the mail", () => {
+  beforeEach(() => {
+    sendMock.mockResolvedValue(REFUSAL);
+  });
+
+  it("answers with an error status, not success", async () => {
+    const res = await send(VALID_FORM, ADDRESS_A);
+
+    expect(res.status).toBe(500);
+    expect(res.json).toEqual(SEND_FAILED);
+  });
+
+  it("gives the visitor nothing from inside Resend", async () => {
+    const res = await send(VALID_FORM, ADDRESS_A);
+    const answer = JSON.stringify(res.json);
+
+    expect(answer).not.toContain(REFUSAL.error.name);
+    expect(answer).not.toContain(REFUSAL.error.message);
+    expect(answer).not.toContain("422");
+  });
+
+  it("logs one line that names the kind of error", async () => {
+    await send(VALID_FORM, ADDRESS_A);
+
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(console.warn).not.toHaveBeenCalled();
+    expect(loggedText(console.error)).toContain("validation_error");
+  });
+
+  it("logs no visitor data, not even what Resend echoed back", async () => {
+    await send({ ...VALID_FORM, phone: "555-0100" }, ADDRESS_A);
+    const logged = loggedText(console.error);
+
+    for (const value of [
+      VALID_FORM.name,
+      VALID_FORM.businessName,
+      VALID_FORM.email,
+      VALID_FORM.message,
+      "555-0100",
+      REFUSAL.error.message,
+    ]) {
+      expect(logged).not.toContain(value);
+    }
+  });
+
+  it("counts a refused send toward the limit, like any send that passed the hidden field", async () => {
+    for (let i = 0; i < CONTACT_SEND_LIMIT; i++) {
+      expect((await send(VALID_FORM, ADDRESS_A)).status).toBe(500);
+    }
+
+    const res = await send(VALID_FORM, ADDRESS_A);
+
+    expect(res.status).toBe(429);
+    expect(sendMock).toHaveBeenCalledTimes(CONTACT_SEND_LIMIT);
+  });
+});
+
+describe("POST /api/contact: Resend throws", () => {
+  it("answers 500 with the same text as before", async () => {
+    sendMock.mockRejectedValue(new Error("network down"));
+
+    const res = await send(VALID_FORM, ADDRESS_A);
+
+    expect(res.status).toBe(500);
+    expect(res.json).toEqual(SEND_FAILED);
+  });
+});
+
+describe("POST /api/contact: mail subject", () => {
+  it("is exactly as today for an ordinary name and business", async () => {
+    await send(VALID_FORM, ADDRESS_A);
+
+    expect(sentSubject()).toBe("New inquiry from Jane Smith — Smith Roofing Co.");
+  });
+
+  it.each([
+    ["LF", "\n"],
+    ["CR", "\r"],
+    ["CR LF", "\r\n"],
+    ["a tab", "\t"],
+    ["U+2028", "\u2028"],
+    ["U+2029", "\u2029"],
+  ])("is one line when the name and business hold %s", async (_label, control) => {
+    await send(
+      {
+        ...VALID_FORM,
+        name: `Jane${control}Bcc: victim@example.com`,
+        businessName: `Smith${control}Roofing`,
+      },
+      ADDRESS_A,
+    );
+
+    expect(sentSubject()).toBe("New inquiry from Jane Bcc: victim@example.com — Smith Roofing");
+  });
+
+  it("cuts a long name and business, and the body keeps both in full", async () => {
+    const name = "N".repeat(150);
+    const businessName = "B".repeat(150);
+
+    await send({ ...VALID_FORM, name, businessName }, ADDRESS_A);
+    const mail = sendMock.mock.calls[0][0];
+
+    expect(mail.subject).toBe(`New inquiry from ${"N".repeat(100)} — ${"B".repeat(100)}`);
+    expect(mail.text).toContain(`Name: ${name}`);
+    expect(mail.text).toContain(`Business: ${businessName}`);
+  });
+
+  it("leaves the body and reply-to as they were", async () => {
+    const name = "Jane\nSmith";
+
+    await send({ ...VALID_FORM, name }, ADDRESS_A);
+    const mail = sendMock.mock.calls[0][0];
+
+    expect(mail.text).toContain(`Name: ${name}`);
+    expect(mail.replyTo).toBe(VALID_FORM.email);
+  });
+
+  it.each([
+    ["only spaces", "   "],
+    ["only line breaks", "\n\r\n"],
+  ])("still sends, as today, when the name holds %s", async (_label, name) => {
+    const res = await send({ ...VALID_FORM, name }, ADDRESS_A);
+
+    expect(res.status).toBe(200);
+    expect(sentSubject()).toBe("New inquiry from  — Smith Roofing Co.");
+  });
+});

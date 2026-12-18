@@ -81,4 +81,18 @@ test.describe("contact form", () => {
     await expect(page.getByText(/try again in a few minutes/i)).toBeVisible();
     await expect(page.getByText("We'll be in touch.")).toHaveCount(0);
   });
+
+  test("a mail the server could not send shows the address to write to, not success", async ({ page }) => {
+    // What the route answers when Resend refuses the mail.
+    await answerContact(page, 500, { error: "Failed to send email." });
+    await page.goto("/");
+
+    await fillVisibleFields(page);
+    await page.getByRole("button", { name: /let's talk/i }).click();
+
+    await expect(
+      page.getByText("Something went wrong. Try emailing us directly at hi@appdaddystudios.com"),
+    ).toBeVisible();
+    await expect(page.getByText("We'll be in touch.")).toHaveCount(0);
+  });
 });
